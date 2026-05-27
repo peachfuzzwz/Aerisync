@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Frutiger Desktop</title>
+    <script src="https://cdn.pubnub.com/sdk/javascript/pubnub.7.2.2.min.js"></script>
+    <style>
+        :root {
+            --win-blue: #0058e6;
+            --win-bar: linear-gradient(180deg, #0997ff 0%, #0053ee 8%, #0058e6 88%, #0055eb 100%);
+            --win-bg: #ece9d8;
+        }
+
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: #3a6ea5 url('https://wallpaperaccess.com/full/1155015.jpg') no-repeat center center fixed; background-size: cover; font-family: 'Tahoma', sans-serif; }
+        #os-container { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+        .window { flex: 1; display: flex; flex-direction: column; background: var(--win-bg); border: 3px solid #003cff; margin: 5px; box-shadow: 4px 4px 15px rgba(0,0,0,0.5); overflow: hidden; position: relative; }
+        .title-bar { background: var(--win-bar); padding: 5px 10px; display: flex; justify-content: space-between; align-items: center; color: white; font-weight: bold; text-shadow: 1px 1px #000; }
+        .content-area { flex: 1; overflow-y: auto; padding: 10px; padding-bottom: 85px; }
+        .card { background: #fff; border: 2px inset #fff; padding: 10px; margin-bottom: 12px; box-shadow: 2px 2px 0 #888; }
+        .post { background: #fff; border: 2px solid #000; padding: 10px; margin-bottom: 10px; }
+        .pfp-square { width: 60px; height: 60px; border: 2px solid #000; object-fit: cover; }
+        .pfp-small { width: 35px; height: 35px; border: 1px solid #000; object-fit: cover; cursor: pointer; }
+        
+        /* MSN Style */
+        .chat-msg { margin: 5px 0; padding: 5px; border-bottom: 1px solid #eee; word-wrap: break-word; font-size: 12px; }
+        .img-chat { max-width: 150px; border: 1px solid #000; display: block; margin-top: 5px; }
+
+        /* Status colors */
+        .status-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; border: 1px solid #000; vertical-align: middle; }
+        .online { background: #39ff14; } .busy { background: #ff0000; } .offline { background: #888; }
+
+        nav { position: fixed; bottom: 0; width: 100%; background: #ebeadb; border-top: 2px solid #aca899; display: flex; justify-content: space-around; padding: 8px 0; z-index: 2000; }
+        .nav-btn { text-align: center; font-size: 10px; font-weight: bold; cursor: pointer; width: 18%; }
+        .tab { display: none; } .active { display: block; }
+        
+        button { cursor: pointer; font-family: 'Tahoma'; padding: 5px 10px; background: #eee; border: 2px outset #fff; box-shadow: 1px 1px 0 #000; font-weight: bold; }
+        textarea, input[type="text"] { width: 92%; border: 2px inset #888; padding: 5px; }
+        
+        .edit-window { background: #fff; border: 2px solid #000; padding: 15px; position: absolute; top: 5%; left: 5%; right: 5%; z-index: 3000; box-shadow: 10px 10px 0 rgba(0,0,0,0.5); display: none; }
+    </style>
+</head>
+<body>
+
+<div id="os-container">
+    <div id="edit-popup" class="edit-window">
+        <div style="background:var(--win-blue); color:white; padding:5px; font-weight:bold;">👤 EDITAR_PERFIL.EXE</div>
+        <div style="padding:10px;">
+            Nome: <input type="text" id="edit-name"><br><br>
+            Bio: <input type="text" id="edit-bio"><br><br>
+            Foto: <input type="file" accept="image/*" onchange="previewPfp(this)"><br><br>
+            Status: 
+            <select id="edit-status">
+                <option value="online">Online</option>
+                <option value="busy">Ocupado</option>
+                <option value="offline">Invisível</option>
+            </select><br><br>
+            <button onclick="saveProfile()">SALVAR</button>
+            <button onclick="document.getElementById('edit-popup').style.display='none'">CANCELAR</button>
+        </div>
+    </div>
+
+    <div class="window">
+        <div class="title-bar">
+            <span>🫧 Frutiger Desktop</span>
+            <button onclick="location.reload()">REINICIAR</button>
+        </div>
+
+        <div class="content-area">
+            <div id="tab-feed" class="tab active">
+                <div class="card">
+                    <strong>MURAL GLOBAL</strong>
+                    <textarea id="postMsg" placeholder="O que você está pensando?"></textarea>
+                    <div style="margin-top:10px; display:flex; gap:8px;">
+                        <input type="file" id="mediaIn" style="display:none" onchange="compactMedia(this, 'post')">
+                        <button onclick="document.getElementById('mediaIn').click()">🖼️ FOTO</button>
+                        <button onclick="sendPost('global')" style="background:var(--win-blue); color:white;">POSTAR</button>
+                    </div>
+                </div>
+                <div id="feed-container"></div>
+            </div>
+
+            <div id="tab-friends" class="tab">
+                <div id="friend-list-view">
+                    <div class="card">
+                        <strong>MSN MESSENGER</strong><hr>
+                        <input type="text" id="fnm" placeholder="Nome do amigo...">
+                        <button onclick="addFriend()">ADICIONAR</button>
+                        <div id="friends-list" style="margin-top:15px;"></div>
+                    </div>
+                </div>
+                <div id="chat-view" style="display:none;">
+                    <button onclick="backToFriends()" style="margin-bottom:5px;">< VOLTAR</button>
+                    <div class="card" style="height:350px; display:flex; flex-direction:column;">
+                        <div id="chat-target" style="font-weight:bold; color:var(--win-blue); border-bottom:1px solid #ccc;">Chat</div>
+                        <div id="chat-box" style="flex:1; overflow-y:auto; padding:10px; background:#fff;"></div>
+                        <div style="padding-top:10px; display:flex; gap:5px;">
+                            <input type="file" id="chatMedia" style="display:none" onchange="compactMedia(this, 'chat')">
+                            <input type="text" id="chatInput" placeholder="Mensagem...">
+                            <button onclick="document.getElementById('chatMedia').click()">🖼️</button>
+                            <button onclick="sendDM()">OK</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="tab-profile" class="tab">
+                <div class="card">
+                    <div style="display:flex; gap:15px; align-items:center;">
+                        <img id="myPfp" src="" class="pfp-square" onclick="openEdit()">
+                        <div>
+                            <h2 id="nameShow" style="margin:0;">User</h2>
+                            <div>
+                                <span id="status-icon" class="status-dot"></span>
+                                <i id="status-text" style="font-size:11px;">Status</i>
+                            </div>
+                            <small id="friend-count">0 amigos</small><br>
+                            <button onclick="openEdit()" style="margin-top:5px; font-size:10px;">EDITAR</button>
+                        </div>
+                    </div>
+                    <p id="bioShow" style="font-size:12px; margin-top:10px; border-top:1px solid #eee; padding-top:5px;"></p>
+                </div>
+                <div class="card" style="background:#fff9c4;">
+                    <strong>POSTAR NO PERFIL (TRANCADO):</strong>
+                    <textarea id="privMsg" style="height:40px; margin-top:5px;"></textarea>
+                    <button onclick="sendPost('private')" style="width:100%; margin-top:5px; background:#d32f2f; color:white;">SALVAR NO PERFIL</button>
+                </div>
+                <div id="my-posts-container"></div>
+            </div>
+
+            <div id="tab-view-user" class="tab">
+                <button onclick="setTab('feed')" style="margin-bottom:10px;">< VOLTAR</button>
+                <div class="card">
+                    <div style="display:flex; gap:15px; align-items:center;">
+                        <img id="view-pfp" src="" class="pfp-square">
+                        <div>
+                            <h2 id="view-name">User</h2>
+                            <div>
+                                <span id="view-status-icon" class="status-dot"></span>
+                                <i id="view-status-text" style="font-size:11px;">...</i>
+                            </div>
+                            <small id="view-friend-count">... amigos</small>
+                        </div>
+                    </div>
+                    <p id="view-bio" style="font-size:12px; margin-top:10px; border-top:1px solid #eee;"></p>
+                </div>
+                <h3>POSTS TRANCADOS</h3>
+                <div id="view-user-posts"></div>
+            </div>
+
+            <div id="tab-notif" class="tab">
+                <div class="card">
+                    <strong>NOTIFICAÇÕES</strong>
+                    <hr>
+                    <div id="notif-list" style="font-size:12px;">Nenhuma nova alerta...</div>
+                </div>
+            </div>
+
+            <div id="tab-music" class="tab">
+                <div class="card" style="background:#222; border: 3px outset #666; color: #0f0;">
+                    <div style="background:#000080; padding:3px; font-size:10px; color:white;">WINAMP 2.81</div>
+                    <div style="padding:10px; text-align:center;">
+                        <div id="track-name" style="font-family:'Courier New'; background:#000; padding:5px; margin-bottom:5px;">NO FILE LOADED</div>
+                        <input type="file" accept="audio/*" onchange="loadMusic(this)" style="font-size:10px; width:100%;">
+                        <audio id="ap" controls style="width:100%; filter:invert(1) hue-rotate(180deg); margin-top:10px;"></audio>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<nav>
+    <div class="nav-btn" onclick="setTab('feed')">🏠<br>Home</div>
+    <div class="nav-btn" onclick="setTab('notif')">🔔<br>Notificações<span id="notif-badge"></span></div>
+    <div class="nav-btn" onclick="setTab('music')">🎵<br>MP3</div>
+    <div class="nav-btn" onclick="setTab('friends')">👥<br>MSN</div>
+    <div class="nav-btn" onclick="setTab('profile')">👤<br>Perfil</div>
+</nav>
+
+<script>
+    const pubnub = new PubNub({ publishKey: 'demo', subscribeKey: 'demo', userId: "U_" + Math.random().toString(10).slice(2,8) });
+    const CH = "frutiger_v12_stable";
+    pubnub.subscribe({ channels: [CH] });
+
+    let myD = {
+        n: localStorage.getItem('p-n') || "AeroUser",
+        p: localStorage.getItem('p-i') || "https://api.dicebear.com/7.x/pixel-art/svg?seed=Aero",
+        b: localStorage.getItem('p-b') || "Explorando o Frutiger Aero...",
+        s: localStorage.getItem('p-s') || "online"
+    };
+
+    let friends = JSON.parse(localStorage.getItem('fList') || "{}");
+    let chatHistory = JSON.parse(localStorage.getItem('chatH') || "{}");
+    let globalHistory = JSON.parse(localStorage.getItem('globalH') || "[]");
+    let profileHistory = JSON.parse(localStorage.getItem('profileH') || "[]");
+    
+    // Cache de rede para ver outros usuários
+    let networkUsers = {}; 
+
+    let activeChat = "";
+    let tempMedia = null;
+
+    function syncUI() {
+        document.getElementById('myPfp').src = myD.p;
+        document.getElementById('nameShow').innerText = myD.n;
+        document.getElementById('bioShow').innerText = myD.b;
+        document.getElementById('status-icon').className = "status-dot " + myD.s;
+        document.getElementById('status-text').innerText = myD.s.toUpperCase();
+        document.getElementById('friend-count').innerText = Object.keys(friends).length + " amigos";
+        
+        renderInitialPosts();
+    }
+
+    function setTab(t) {
+        document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+        document.getElementById('tab-'+t).classList.add('active');
+        if(t === 'notif') document.getElementById('notif-badge').innerText = "";
+    }
+
+    // MÍDIA E POSTS
+    function compactMedia(el, context) {
+        const file = el.files[0];
+        const r = new FileReader();
+        r.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const cvs = document.createElement('canvas');
+                cvs.width = 250; cvs.height = 250;
+                cvs.getContext('2d').drawImage(img, 0, 0, 250, 250);
+                tempMedia = cvs.toDataURL('image/jpeg', 0.5);
+                if(context === 'chat') sendDM();
+                else alert("Foto anexada!");
+            };
+            img.src = e.target.result;
+        };
+        r.readAsDataURL(file);
+    }
+
+    function sendPost(scope) {
+        const txt = (scope === 'global') ? document.getElementById('postMsg').value : document.getElementById('privMsg').value;
+        if(!txt && !tempMedia) return;
+        
+        const postObj = { 
+            u: myD.n, p: myD.p, b: myD.b, t: txt, i: tempMedia, 
+            scope: scope, type: 'post', id: Date.now(), 
+            stats: { friends: Object.keys(friends).length, status: myD.s }
+        };
+        pubnub.publish({ channel: CH, message: postObj });
+        
+        document.getElementById('postMsg').value = ""; document.getElementById('privMsg').value = "";
+        tempMedia = null;
+    }
+
+    function renderInitialPosts() {
+        document.getElementById('feed-container').innerHTML = "";
+        document.getElementById('my-posts-container').innerHTML = "";
+        globalHistory.forEach(p => renderPost(p, 'feed-container'));
+        profileHistory.forEach(p => renderPost(p, 'my-posts-container'));
+    }
+
+    function renderPost(d, containerId) {
+        const div = document.createElement('div');
+        div.className = 'post card';
+        div.innerHTML = `
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+                <img src="${d.p}" class="pfp-small" onclick="viewUser('${d.u}')">
+                <b onclick="viewUser('${d.u}')" style="cursor:pointer;">${d.u}</b>
+                ${d.scope === 'private' ? '<span style="color:red; font-size:9px;">[PERFIL]</span>' : ''}
+            </div>
+            <div>${d.t}</div>
+            ${d.i ? `<img src="${d.i}" style="width:100%; border:1px solid #000; margin-top:10px;">` : ''}
+        `;
+        const container = document.getElementById(containerId);
+        if(container) container.prepend(div);
+    }
+
+    // MSN ENGINE
+    function sendDM() {
+        const val = document.getElementById('chatInput').value;
+        if(!val && !tempMedia) return;
+        const msg = { from: myD.n, to: activeChat, text: val, img: tempMedia, type: 'dm', time: Date.now() };
+        pubnub.publish({ channel: CH, message: msg });
+        saveAndRenderChat(msg);
+        document.getElementById('chatInput').value = "";
+        tempMedia = null;
+    }
+
+    function saveAndRenderChat(m) {
+        const partner = (m.from === myD.n) ? m.to : m.from;
+        if(!chatHistory[partner]) chatHistory[partner] = [];
+        if(!chatHistory[partner].some(x => x.time === m.time)) {
+            chatHistory[partner].push(m);
+            localStorage.setItem('chatH', JSON.stringify(chatHistory));
+        }
+        if(activeChat === partner) {
+            const div = document.createElement('div');
+            div.className = "chat-msg";
+            div.innerHTML = `<b>${m.from}:</b> ${m.text || ""} ${m.img ? `<img src="${m.img}" class="img-chat">` : ""}`;
+            const box = document.getElementById('chat-box');
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+    }
+
+    // LISTENER GLOBAL
+    pubnub.addListener({ message: (m) => {
+        const d = m.message;
+        
+        if(d.type === 'post') {
+            // Atualiza cache de rede para aba visitante
+            if(!networkUsers[d.u]) networkUsers[d.u] = { posts: [], info: {} };
+            networkUsers[d.u].info = { p: d.p, b: d.b, s: d.stats.status, f: d.stats.friends };
+            if(!networkUsers[d.u].posts.some(x=>x.id === d.id)) networkUsers[d.u].posts.push(d);
+
+            if(d.scope === 'global') {
+                if(!globalHistory.some(x=>x.id === d.id)) {
+                    globalHistory.unshift(d);
+                    localStorage.setItem('globalH', JSON.stringify(globalHistory.slice(0,20)));
+                    renderPost(d, 'feed-container');
+                }
+            } else if(d.u === myD.n) {
+                if(!profileHistory.some(x=>x.id === d.id)) {
+                    profileHistory.unshift(d);
+                    localStorage.setItem('profileH', JSON.stringify(profileHistory));
+                    renderPost(d, 'my-posts-container');
+                }
+            }
+        }
+
+        if(d.type === 'dm' && (d.to === myD.n || d.from === myD.n)) {
+            saveAndRenderChat(d);
+            if(d.to === myD.n && activeChat !== d.from) {
+                document.getElementById('notif-badge').innerText = "🔴";
+                const nl = document.getElementById('notif-list');
+                nl.innerHTML = `<div>💬 Nova mensagem de <b>${d.from}</b></div>` + nl.innerHTML;
+            }
+        }
+    }});
+
+    // VISITANTE
+    function viewUser(name) {
+        if(name === myD.n) { setTab('profile'); return; }
+        const u = networkUsers[name];
+        if(!u) { alert("Dados do usuário ainda não carregados. Aguarde um post dele!"); return; }
+        
+        setTab('view-user');
+        document.getElementById('view-name').innerText = name;
+        document.getElementById('view-pfp').src = u.info.p;
+        document.getElementById('view-bio').innerText = u.info.b;
+        document.getElementById('view-status-icon').className = "status-dot " + u.info.s;
+        document.getElementById('view-status-text').innerText = u.info.s.toUpperCase();
+        document.getElementById('view-friend-count').innerText = u.info.f + " amigos";
+        
+        const container = document.getElementById('view-user-posts');
+        container.innerHTML = "";
+        u.posts.filter(p => p.scope === 'private').forEach(p => {
+            const div = document.createElement('div');
+            div.className = "post card";
+            div.innerHTML = `<div>${p.t}</div>${p.i ? `<img src="${p.i}" style="width:100%;">` : ""}`;
+            container.appendChild(div);
+        });
+    }
+
+    // PERFIL & MP3
+    function openEdit() {
+        document.getElementById('edit-name').value = myD.n;
+        document.getElementById('edit-bio').value = myD.b;
+        document.getElementById('edit-popup').style.display = 'block';
+    }
+
+    function previewPfp(el) {
+        const r = new FileReader();
+        r.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+                const cvs = document.createElement('canvas');
+                cvs.width = 150; cvs.height = 150;
+                cvs.getContext('2d').drawImage(img, 0, 0, 150, 150);
+                myD.p = cvs.toDataURL('image/jpeg', 0.7);
+            };
+            img.src = e.target.result;
+        };
+        r.readAsDataURL(el.files[0]);
+    }
+
+    function saveProfile() {
+        myD.n = document.getElementById('edit-name').value;
+        myD.b = document.getElementById('edit-bio').value;
+        myD.s = document.getElementById('edit-status').value;
+        localStorage.setItem('p-n', myD.n);
+        localStorage.setItem('p-b', myD.b);
+        localStorage.setItem('p-s', myD.s);
+        localStorage.setItem('p-i', myD.p);
+        document.getElementById('edit-popup').style.display = 'none';
+        syncUI();
+    }
+
+    function addFriend() {
+        const n = document.getElementById('fnm').value;
+        if(n) { friends[n] = {n:n}; localStorage.setItem('fList', JSON.stringify(friends)); renderFriends(); syncUI(); }
+    }
+
+    function renderFriends() {
+        const l = document.getElementById('friends-list'); l.innerHTML = "";
+        for(let f in friends) l.innerHTML += `<div class="post" onclick="openChat('${f}')" style="cursor:pointer;">👤 <b>${f}</b></div>`;
+    }
+
+    function openChat(name) {
+        activeChat = name;
+        document.getElementById('friend-list-view').style.display = 'none';
+        document.getElementById('chat-view').style.display = 'block';
+        document.getElementById('chat-target').innerText = "MSN: " + name;
+        document.getElementById('chat-box').innerHTML = "";
+        if(chatHistory[name]) chatHistory[name].forEach(m => saveAndRenderChat(m));
+    }
+
+    function backToFriends() { activeChat = ""; document.getElementById('friend-list-view').style.display = 'block'; document.getElementById('chat-view').style.display = 'none'; }
+
+    function loadMusic(el) {
+        const f = el.files[0];
+        document.getElementById('track-name').innerText = f.name.toUpperCase();
+        document.getElementById('ap').src = URL.createObjectURL(f);
+        document.getElementById('ap').play();
+    }
+
+    syncUI();
+    renderFriends();
+</script>
+</body>
+</html>
